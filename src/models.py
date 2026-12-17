@@ -151,6 +151,7 @@ def main():
   df = load_sample()
   nums, cats = feature_columns(df)
   train, test = split(df)
+  api_model = train_api_model(train, test)
   table, fitted = evaluate(train, test, nums, cats)
   print(table.round(4).to_string(index=False))
   feats = nums + cats
@@ -175,4 +176,49 @@ def main():
   print("Размер выборки:", len(df), "| train:", len(train), "| test:", len(test))
 
 
-main()
+API_NUMS = [
+    "year",
+    "month",
+    "dow",
+    "is_weekend",
+    "duration_ms",
+    "show_total_episodes",
+    "explicit",
+    "desc_len_chars",
+    "n_urls",
+    "n_handles",
+    "n_promo",
+    "has_entity",
+]
+
+API_CATS = ["region"]
+
+
+def train_api_model(train, test):
+    """Обучает облегчённую модель для API по доступным полям запроса."""
+    feats = API_NUMS + API_CATS
+
+    model = Pipeline([
+        ("prep", preprocessor(API_NUMS, API_CATS)),
+        ("model", HistGradientBoostingRegressor(random_state=SEED)),
+    ])
+
+    model.fit(train[feats], train[TARGET])
+
+    train_mae = mean_absolute_error(
+        train[TARGET], model.predict(train[feats])
+    )
+    test_mae = mean_absolute_error(
+        test[TARGET], model.predict(test[feats])
+    )
+
+    joblib.dump(model, MODELS / "api_regressor.joblib")
+
+    print("Облегчённая модель API")
+    print("Train MAE:", round(train_mae, 4))
+    print("Test MAE:", round(test_mae, 4))
+
+    return model
+
+if __name__ == "__main__":
+    main()
